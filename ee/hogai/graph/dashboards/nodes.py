@@ -28,6 +28,7 @@ from ee.hogai.graph.parallel_task_execution.mixins import (
 )
 from ee.hogai.graph.parallel_task_execution.nodes import BaseTaskExecutorNode, TaskExecutionInputTuple
 from ee.hogai.graph.shared_prompts import HYPERLINK_USAGE_INSTRUCTIONS
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.helpers import build_dashboard_url, build_insight_url, cast_assistant_query
 from ee.hogai.utils.types import AssistantNodeName, AssistantState, PartialAssistantState
 from ee.hogai.utils.types.base import BaseStateWithTasks, InsightArtifact, InsightQuery, TaskResult
@@ -96,6 +97,7 @@ class DashboardCreationNode(AssistantNode):
             )
         )
 
+    @billable
     async def arun(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState:
         dashboard_name = (
             state.dashboard_name[:50] if state.dashboard_name else "Analytics Dashboard"

@@ -47,6 +47,7 @@ from ee.hogai.session_summaries.session_group.summary_notebooks import (
     update_notebook_from_summary_content,
 )
 from ee.hogai.session_summaries.utils import logging_session_ids
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.state import prepare_reasoning_progress_message
 from ee.hogai.utils.types import AssistantState, PartialAssistantState
 from ee.hogai.utils.types.base import AssistantNodeName
@@ -92,6 +93,7 @@ class SessionSummarizationNode(AssistantNode):
         # Stream the notebook update
         self.dispatcher.message(notebook_message)
 
+    @billable(is_billable=False)
     async def arun(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState | None:
         start_time = time.time()
         conversation_id = config.get("configurable", {}).get("thread_id", "unknown")

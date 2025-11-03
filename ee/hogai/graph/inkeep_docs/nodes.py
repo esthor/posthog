@@ -15,6 +15,7 @@ from langchain_core.runnables import RunnableConfig
 from posthog.schema import AssistantMessage, AssistantToolCallMessage, FailureMessage
 
 from ee.hogai.llm import MaxChatOpenAI
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.openai import convert_to_openai_messages
 from ee.hogai.utils.state import PartialAssistantState
 from ee.hogai.utils.types import AssistantState
@@ -32,6 +33,7 @@ class InkeepDocsNode(RootNode):  # Inheriting from RootNode to use the same mess
     def node_name(self) -> MaxNodeName:
         return AssistantNodeName.INKEEP_DOCS
 
+    @billable(is_billable=False)
     async def arun(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState:
         """Process the state and return documentation search results."""
         self.dispatcher.message(AssistantMessage(content="Checking PostHog documentation...", id=str(uuid4())))

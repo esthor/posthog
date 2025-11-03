@@ -38,6 +38,7 @@ from ee.hogai.graph.base import AssistantNode
 from ee.hogai.graph.mixins import AssistantContextMixin
 from ee.hogai.graph.root.nodes import SLASH_COMMAND_INIT, SLASH_COMMAND_REMEMBER
 from ee.hogai.llm import MaxChatOpenAI
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.helpers import filter_and_merge_messages, find_last_message_of_type
 from ee.hogai.utils.markdown import remove_markdown
 from ee.hogai.utils.prompt import format_prompt_string
@@ -185,6 +186,7 @@ class MemoryInitializerNode(MemoryInitializerContextMixin, AssistantNode):
     def node_name(self) -> MaxNodeName:
         return AssistantNodeName.MEMORY_INITIALIZER
 
+    @billable
     def run(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState | None:
         core_memory, _ = CoreMemory.objects.get_or_create(team=self._team)
         if core_memory.initial_text:
@@ -273,6 +275,7 @@ class MemoryOnboardingEnquiryNode(AssistantNode):
     def node_name(self) -> MaxNodeName:
         return AssistantNodeName.MEMORY_ONBOARDING_ENQUIRY
 
+    @billable
     def run(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState:
         human_message = find_last_message_of_type(state.messages, HumanMessage)
         if not human_message:
@@ -348,6 +351,7 @@ class MemoryOnboardingFinalizeNode(AssistantNode):
     def node_name(self) -> MaxNodeName:
         return AssistantNodeName.MEMORY_ONBOARDING_FINALIZE
 
+    @billable
     def run(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState:
         core_memory, _ = CoreMemory.objects.get_or_create(team=self._team)
         # Compress the question/answer memory before saving it
@@ -415,6 +419,7 @@ class MemoryCollectorNode(MemoryOnboardingShouldRunMixin):
     def node_name(self) -> MaxNodeName:
         return AssistantNodeName.MEMORY_COLLECTOR
 
+    @billable
     def run(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState | None:
         if self.should_run_onboarding_at_start(state) != "continue":
             return None

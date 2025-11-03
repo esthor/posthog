@@ -20,6 +20,7 @@ from posthog.models.group_type_mapping import GroupTypeMapping
 
 from ee.hogai.graph.taxonomy.tools import TaxonomyTool
 from ee.hogai.llm import MaxChatOpenAI
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.helpers import format_events_yaml
 from ee.hogai.utils.types.composed import MaxNodeName
 
@@ -125,6 +126,7 @@ class TaxonomyAgentNode(
         """
         return format_events_yaml(events_in_context, self._team)
 
+    @billable
     def run(self, state: TaxonomyStateType, config: RunnableConfig) -> TaxonomyPartialStateType:
         """Process the state and return filtering options."""
         self.dispatch_update_message(state)

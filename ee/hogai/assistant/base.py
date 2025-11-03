@@ -109,6 +109,7 @@ class BaseAssistant(ABC):
                     "$session_id": self._session_id,
                     "assistant_mode": mode.value,
                     "$groups": event_usage.groups(team=team),
+                    "$ai_billable": False,
                 },
                 trace_id=trace_id,
             )

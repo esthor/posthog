@@ -29,6 +29,7 @@ from ee.hogai.graph.base import AssistantNode
 from ee.hogai.graph.mixins import TaxonomyUpdateDispatcherNodeMixin
 from ee.hogai.graph.shared_prompts import CORE_MEMORY_PROMPT
 from ee.hogai.llm import MaxChatOpenAI
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.helpers import dereference_schema, format_events_yaml
 from ee.hogai.utils.types import AssistantState, PartialAssistantState
 from ee.hogai.utils.types.base import AssistantNodeName
@@ -99,6 +100,7 @@ class QueryPlannerNode(TaxonomyUpdateDispatcherNodeMixin, AssistantNode):
 
         return retrieve_entity_properties_dynamic, retrieve_entity_property_values_dynamic
 
+    @billable
     def run(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState:
         self.dispatch_update_message(state)
         conversation = self._construct_messages(state)
@@ -256,6 +258,7 @@ class QueryPlannerToolsNode(AssistantNode, ABC):
     def node_name(self) -> MaxNodeName:
         return AssistantNodeName.QUERY_PLANNER_TOOLS
 
+    @billable
     def run(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState:
         toolkit = TaxonomyAgentToolkit(self._team)
         intermediate_steps = state.intermediate_steps or []

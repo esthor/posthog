@@ -77,6 +77,11 @@ QUERY_RETRIES = 3
 QUERY_RETRY_DELAY = 1
 QUERY_RETRY_BACKOFF = 2
 
+# AI billing markup: 20% markup on top of cost (1.2x multiplier)
+# Credits = cost_usd * 100 (cents) * 1.2 (markup) = cost_usd * 120
+AI_COST_MARKUP_PERCENT = 0.2
+AI_COST_CREDITS_MULTIPLIER = (1 + AI_COST_MARKUP_PERCENT) * 100  # 120
+
 USAGE_REPORT_TASK_KWARGS = {
     "queue": CeleryQueue.USAGE_REPORTS.value,
     "ignore_result": True,
@@ -161,6 +166,7 @@ class UsageReportCounters:
     exceptions_captured_in_period: int
     # LLM Analytics
     ai_event_count_in_period: int
+    ai_used_credits_in_period: int
     # CDP Delivery
     hog_function_calls_in_period: int
     hog_function_fetch_calls_in_period: int
@@ -1233,6 +1239,23 @@ def capture_report(
             properties=full_report_dict,
             timestamp=at_date,
         )
+        # Emit AI credits usage as a separate event for downstream consumption
+        is_ai_billing_enabled = pha_client.feature_enabled(
+            "posthog-ai-billing-usage-report", organization_id, send_feature_flag_events=True
+        )
+        credits = int(full_report_dict.get("ai_used_credits_in_period", 0) or 0)
+        if credits > 0 and is_ai_billing_enabled:
+            capture_event(
+                pha_client=pha_client,
+                name="posthog_ai_used_credits",
+                organization_id=organization_id,
+                properties={
+                    "credits": credits,
+                    "period_start": full_report_dict.get("date"),
+                    "period_end": at_date,
+                },
+                timestamp=at_date,
+            )
     except Exception as err:
         logger.exception(
             f"UsageReport sent to PostHog for organization {organization_id} failed: {str(err)}",
@@ -1294,6 +1317,7 @@ def _get_all_usage_data(period_start: datetime, period_end: datetime) -> dict[st
         "teams_with_event_count_with_groups_in_period": get_teams_with_event_count_with_groups_in_period(
             period_start, period_end
         ),
+        "teams_with_ai_used_credits_in_period": get_teams_with_ai_used_credits_in_period(period_start, period_end),
         "teams_with_event_count_from_helicone_in_period": all_metrics["helicone_events"],
         "teams_with_event_count_from_langfuse_in_period": all_metrics["langfuse_events"],
         "teams_with_event_count_from_keywords_ai_in_period": all_metrics["keywords_ai_events"],
@@ -1528,6 +1552,7 @@ def _get_team_report(all_data: dict[str, Any], team: Team) -> UsageReportCounter
         event_count_from_keywords_ai_in_period=all_data["teams_with_event_count_from_keywords_ai_in_period"].get(
             team.id, 0
         ),
+        ai_used_credits_in_period=all_data["teams_with_ai_used_credits_in_period"].get(team.id, 0),
         recording_count_in_period=all_data["teams_with_recording_count_in_period"].get(team.id, 0),
         recording_bytes_in_period=all_data["teams_with_recording_bytes_in_period"].get(team.id, 0),
         zero_duration_recording_count_in_period=all_data["teams_with_zero_duration_recording_count_in_period"].get(
@@ -1827,3 +1852,49 @@ def send_all_org_usage_reports(
     )
 
     logger.info(f"Usage reports complete. Total orgs: {total_orgs}, total orgs sent: {total_orgs_sent}.")
+
+
+@timed_log()
+@retry(tries=QUERY_RETRIES, delay=QUERY_RETRY_DELAY, backoff=QUERY_RETRY_BACKOFF)
+def get_teams_with_ai_used_credits_in_period(
+    begin: datetime,
+    end: datetime,
+) -> list[tuple[int, int]]:
+    """
+    Calculate AI credits used by each team in the given period.
+
+    Credits calculation:
+    - Cost in USD × AI_COST_CREDITS_MULTIPLIER = credits (1 USD = 100 cents + AI_COST_MARKUP_PERCENT markup)
+    - Banker's rounding applied (rounds to nearest even on .5)
+    - Example: $0.1479 × 120 = 17.748 credits → rounds to 18 credits
+    """
+    results = sync_execute(
+        f"""
+        SELECT
+            team_id,
+            toInt64(roundBankers(
+                sumIf(
+                    accurateCastOrNull(
+                        accurateCastOrNull(
+                            replaceRegexpAll(
+                                nullIf(nullIf(JSONExtractRaw(events.properties, '$ai_total_cost_usd'), ''), 'null'),
+                                '^"|"$',
+                                ''
+                            ),
+                            'Float64'
+                        ),
+                        'Float64'
+                    ) * {AI_COST_CREDITS_MULTIPLIER},
+                    events.event = '$ai_generation' AND coalesce(JSONExtractBool(events.properties, '$ai_billable'), 0) = 1
+                )
+            )) AS ai_used_credits
+        FROM events
+        WHERE timestamp >= %(begin)s AND timestamp < %(end)s
+        GROUP BY team_id
+        """,
+        {"begin": begin, "end": end},
+        workload=Workload.OFFLINE,
+        settings=CH_BILLING_SETTINGS,
+    )
+
+    return results

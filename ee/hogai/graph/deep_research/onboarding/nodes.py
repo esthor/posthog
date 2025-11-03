@@ -9,6 +9,7 @@ from posthog.schema import HumanMessage
 from ee.hogai.graph.deep_research.base.nodes import DeepResearchNode
 from ee.hogai.graph.deep_research.onboarding.prompts import DEEP_RESEARCH_ONBOARDING_PROMPT
 from ee.hogai.graph.deep_research.types import DeepResearchNodeName, DeepResearchState, PartialDeepResearchState
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.helpers import normalize_ai_message
 from ee.hogai.utils.types.composed import MaxNodeName
 
@@ -33,6 +34,7 @@ class DeepResearchOnboardingNode(DeepResearchNode):
             return "continue"
         return "planning"
 
+    @billable(is_billable=False)
     async def arun(self, state: DeepResearchState, config: RunnableConfig) -> PartialDeepResearchState:
         # We use instructions with the OpenAI Responses API
         instructions = DEEP_RESEARCH_ONBOARDING_PROMPT.format(

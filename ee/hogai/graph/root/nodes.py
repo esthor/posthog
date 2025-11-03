@@ -34,6 +34,7 @@ from ee.hogai.graph.shared_prompts import CORE_MEMORY_PROMPT
 from ee.hogai.llm import MaxChatAnthropic
 from ee.hogai.tool import ToolMessagesArtifact
 from ee.hogai.utils.anthropic import add_cache_control, convert_to_anthropic_messages
+from ee.hogai.utils.billing import billable, is_billable, set_billable
 from ee.hogai.utils.helpers import convert_tool_messages_to_dict, normalize_ai_message
 from ee.hogai.utils.prompt import format_prompt_string
 from ee.hogai.utils.types import AssistantMessageUnion, AssistantNodeName, AssistantState, InsightQuery
@@ -99,6 +100,7 @@ class RootNode(AssistantNode):
         super().__init__(team, user)
         self._window_manager = AnthropicConversationCompactionManager()
 
+    @billable
     async def arun(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState:
         # Add context messages on start of the conversation.
         tools, billing_context_prompt, core_memory, groups = await asyncio.gather(
@@ -436,6 +438,7 @@ class RootNodeTools(AssistantNode):
             context_manager=self.context_manager,
         )
         try:
+            set_billable(config, is_billable=is_billable(tool_call.name))
             result = await tool_class.ainvoke(tool_call.model_dump(), config)
             if not isinstance(result, LangchainToolMessage):
                 raise ValueError(

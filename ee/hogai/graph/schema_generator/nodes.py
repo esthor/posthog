@@ -19,6 +19,7 @@ from posthog.models.group_type_mapping import GroupTypeMapping
 
 from ee.hogai.graph.base import AssistantNode
 from ee.hogai.llm import MaxChatOpenAI
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.helpers import find_start_message
 from ee.hogai.utils.types import AssistantState, IntermediateStep, PartialAssistantState
 
@@ -237,6 +238,7 @@ class SchemaGeneratorToolsNode(AssistantNode):
     Used for failover from generation errors.
     """
 
+    @billable
     async def arun(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState | None:
         intermediate_steps = state.intermediate_steps or []
         if not intermediate_steps:

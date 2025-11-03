@@ -23,6 +23,7 @@ from posthog.schema import (
 )
 
 from ee.hogai.graph.base import AssistantNode
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.types import AssistantNodeName, AssistantState, PartialAssistantState
 from ee.hogai.utils.types.composed import MaxNodeName
 
@@ -49,6 +50,7 @@ class QueryExecutorNode(AssistantNode):
     def node_name(self) -> MaxNodeName:
         return AssistantNodeName.QUERY_EXECUTOR
 
+    @billable
     async def arun(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState | None:
         viz_message = state.messages[-1]
         if isinstance(viz_message, FailureMessage):

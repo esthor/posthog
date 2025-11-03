@@ -7,6 +7,7 @@ from posthog.schema import HumanMessage
 from ee.hogai.graph.base import AssistantNode
 from ee.hogai.graph.title_generator.prompts import TITLE_GENERATION_PROMPT
 from ee.hogai.llm import MaxChatOpenAI
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.helpers import find_last_message_of_type
 from ee.hogai.utils.types import AssistantState, PartialAssistantState
 from ee.hogai.utils.types.base import AssistantNodeName
@@ -19,6 +20,7 @@ class TitleGeneratorNode(AssistantNode):
     def node_name(self) -> MaxNodeName:
         return AssistantNodeName.TITLE_GENERATOR
 
+    @billable
     def run(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState | None:
         human_message = find_last_message_of_type(state.messages, HumanMessage)
         if not human_message:

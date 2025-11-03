@@ -25,6 +25,7 @@ from ee.hogai.context import SUPPORTED_QUERY_MODEL_BY_KIND
 from ee.hogai.graph.base import AssistantNode
 from ee.hogai.graph.query_executor.query_executor import AssistantQueryExecutor, SupportedQueryTypes
 from ee.hogai.graph.shared_prompts import HYPERLINK_USAGE_INSTRUCTIONS
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.helpers import build_insight_url
 from ee.hogai.utils.types import AssistantState, PartialAssistantState
 from ee.hogai.utils.types.base import AssistantNodeName
@@ -186,6 +187,7 @@ class InsightSearchNode(AssistantNode):
         return [select_insight, reject_all_insights]
 
     @timing_logger("InsightSearchNode.arun")
+    @billable
     async def arun(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState | None:
         self._dispatch_update_message("Searching for insights")
         search_query = state.search_insights_query

@@ -18,6 +18,7 @@ from posthog.hogql_queries.query_runner import ExecutionMode
 from posthog.models import Action
 
 from ee.hogai.graph.base import AssistantNode
+from ee.hogai.utils.billing import billable
 from ee.hogai.utils.embeddings import embed_search_query, get_azure_embeddings_client
 from ee.hogai.utils.types import AssistantState, PartialAssistantState
 from ee.hogai.utils.types.base import AssistantNodeName
@@ -36,6 +37,7 @@ class InsightRagContextNode(AssistantNode):
     def node_name(self) -> MaxNodeName:
         return AssistantNodeName.INSIGHT_RAG_CONTEXT
 
+    @billable
     def run(self, state: AssistantState, config: RunnableConfig) -> PartialAssistantState | None:
         plan = state.root_tool_insight_plan
         if not plan:

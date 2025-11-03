@@ -2568,6 +2568,189 @@ class TestAIEventsUsageReport(ClickhouseDestroyTablesMixin, TestCase, Clickhouse
         assert org_1_report["ai_event_count_in_period"] == 7
         assert org_1_report["teams"]["3"]["ai_event_count_in_period"] == 7
 
+    @patch("posthog.tasks.usage_report.get_ph_client")
+    @patch("posthog.tasks.usage_report.send_report_to_billing_service")
+    def test_ai_credits_calculation_with_bankers_rounding(
+        self, billing_task_mock: MagicMock, posthog_capture_mock: MagicMock
+    ) -> None:
+        """
+        Test that AI credits are calculated correctly:
+        - Formula: cost_usd * AI_COST_CREDITS_MULTIPLIER (100 cents + markup)
+        - Banker's rounding applied (rounds to nearest even on .5)
+        """
+        self._setup_teams()
+
+        # Test case 1: $0.1479 * AI_COST_CREDITS_MULTIPLIER = 17.748 → rounds to 18 (banker's rounding up)
+        _create_event(
+            distinct_id="test_id",
+            event="$ai_generation",
+            properties={
+                "$ai_total_cost_usd": 0.1479,
+                "$ai_billable": True,
+            },
+            timestamp=now() - relativedelta(hours=1),
+            team=self.org_1_team_1,
+        )
+
+        # Test case 2: $0.1 * AI_COST_CREDITS_MULTIPLIER = 12.0 → rounds to 12
+        _create_event(
+            distinct_id="test_id",
+            event="$ai_generation",
+            properties={
+                "$ai_total_cost_usd": 0.1,
+                "$ai_billable": True,
+            },
+            timestamp=now() - relativedelta(hours=2),
+            team=self.org_1_team_1,
+        )
+
+        # Test case 3: Banker's rounding - 2.5 rounds to 2 (nearest even)
+        # $0.020833333 * AI_COST_CREDITS_MULTIPLIER = 2.5 → rounds to 2
+        _create_event(
+            distinct_id="test_id",
+            event="$ai_generation",
+            properties={
+                "$ai_total_cost_usd": 0.020833333,
+                "$ai_billable": True,
+            },
+            timestamp=now() - relativedelta(hours=3),
+            team=self.org_1_team_1,
+        )
+
+        # Test case 4: Banker's rounding - 3.5 rounds to 4 (nearest even)
+        # $0.029166667 * AI_COST_CREDITS_MULTIPLIER = 3.5 → rounds to 4
+        _create_event(
+            distinct_id="test_id",
+            event="$ai_generation",
+            properties={
+                "$ai_total_cost_usd": 0.029166667,
+                "$ai_billable": True,
+            },
+            timestamp=now() - relativedelta(hours=4),
+            team=self.org_1_team_1,
+        )
+
+        # Test case 5: Non-billable event should not be counted
+        _create_event(
+            distinct_id="test_id",
+            event="$ai_generation",
+            properties={
+                "$ai_total_cost_usd": 1.0,
+                "$ai_billable": False,
+            },
+            timestamp=now() - relativedelta(hours=5),
+            team=self.org_1_team_1,
+        )
+
+        # Test case 6: Event without billable flag should not be counted (defaults to False)
+        _create_event(
+            distinct_id="test_id",
+            event="$ai_generation",
+            properties={
+                "$ai_total_cost_usd": 1.0,
+            },
+            timestamp=now() - relativedelta(hours=6),
+            team=self.org_1_team_1,
+        )
+
+        flush_persons_and_events()
+
+        period = get_previous_day(at=now() + relativedelta(days=1))
+        period_start, period_end = period
+        all_reports = _get_all_org_reports(period_start, period_end)
+
+        org_1_report = _get_full_org_usage_report_as_dict(
+            _get_full_org_usage_report(all_reports[str(self.org_1.id)], get_instance_metadata(period))
+        )
+
+        # Expected: 18 + 12 + 2 + 4 = 36 credits
+        # (non-billable events are not counted)
+        assert org_1_report["ai_used_credits_in_period"] == 36
+        assert org_1_report["teams"]["3"]["ai_used_credits_in_period"] == 36
+
+    @patch("posthog.tasks.usage_report.capture_event")
+    @patch("posthog.tasks.usage_report.get_ph_client")
+    @patch("posthog.tasks.usage_report.send_report_to_billing_service")
+    def test_ai_credits_event_only_sent_when_feature_flag_enabled(
+        self, billing_task_mock: MagicMock, posthog_client_mock: MagicMock, capture_event_mock: MagicMock
+    ) -> None:
+        """
+        Test that posthog_ai_used_credits event is only sent when
+        the posthog-ai-billing-usage-report feature flag is enabled.
+        """
+        from posthog.tasks.usage_report import capture_report
+
+        # Mock the PostHog client
+        mock_pha_client = MagicMock()
+        posthog_client_mock.return_value = mock_pha_client
+
+        org_id = "550e8400-e29b-41d4-a716-446655440000"  # Valid UUID
+        report_with_credits = {
+            "ai_used_credits_in_period": 100,
+            "date": "2024-01-01",
+        }
+
+        # Test case 1: Feature flag enabled - event should be sent
+        mock_pha_client.feature_enabled.return_value = True
+        capture_event_mock.reset_mock()
+
+        capture_report(
+            organization_id=org_id,
+            full_report_dict=report_with_credits,
+            at_date="2024-01-02",
+        )
+
+        # Verify feature flag was checked
+        mock_pha_client.feature_enabled.assert_called_with(
+            "posthog-ai-billing-usage-report", org_id, send_feature_flag_events=True
+        )
+
+        # Verify the posthog_ai_used_credits event was sent
+        calls = capture_event_mock.call_args_list
+        ai_credits_calls = [call for call in calls if call[1].get("name") == "posthog_ai_used_credits"]
+        assert len(ai_credits_calls) == 1
+        assert ai_credits_calls[0][1]["properties"]["credits"] == 100
+
+        # Test case 2: Feature flag disabled - event should NOT be sent
+        mock_pha_client.feature_enabled.return_value = False
+        capture_event_mock.reset_mock()
+
+        capture_report(
+            organization_id=org_id,
+            full_report_dict=report_with_credits,
+            at_date="2024-01-02",
+        )
+
+        # Verify feature flag was checked
+        mock_pha_client.feature_enabled.assert_called_with(
+            "posthog-ai-billing-usage-report", org_id, send_feature_flag_events=True
+        )
+
+        # Verify the posthog_ai_used_credits event was NOT sent
+        calls = capture_event_mock.call_args_list
+        ai_credits_calls = [call for call in calls if call[1].get("name") == "posthog_ai_used_credits"]
+        assert len(ai_credits_calls) == 0
+
+        # Test case 3: Feature flag enabled but no credits - event should NOT be sent
+        mock_pha_client.feature_enabled.return_value = True
+        capture_event_mock.reset_mock()
+
+        report_without_credits = {
+            "ai_used_credits_in_period": 0,
+            "date": "2024-01-01",
+        }
+
+        capture_report(
+            organization_id=org_id,
+            full_report_dict=report_without_credits,
+            at_date="2024-01-02",
+        )
+
+        # Verify the posthog_ai_used_credits event was NOT sent (no credits)
+        calls = capture_event_mock.call_args_list
+        ai_credits_calls = [call for call in calls if call[1].get("name") == "posthog_ai_used_credits"]
+        assert len(ai_credits_calls) == 0
+
 
 class TestSendUsage(LicensedTestMixin, ClickhouseDestroyTablesMixin, APIBaseTest):
     def setUp(self) -> None:
