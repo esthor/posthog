@@ -94,15 +94,14 @@ function getDayDateRange(day: string): { date_from: string; date_to: string } {
 export const llmAnalyticsLogic = kea<llmAnalyticsLogicType>([
     path(['products', 'llm_analytics', 'frontend', 'llmAnalyticsLogic']),
     props({} as LLMAnalyticsLogicProps),
-    key(({ logicKey }: LLMAnalyticsLogicProps) => logicKey || 'llmAnalyticsScene'),
+    key((props: LLMAnalyticsLogicProps) => props?.personId || 'llmAnalyticsScene'),
     connect(() => ({
-        values: [sceneLogic, ['sceneKey'], groupsModel, ['groupsEnabled']],
+        values: [sceneLogic, ['sceneKey'], groupsModel, ['groupsEnabled'], featureFlagLogic, ['featureFlags']],
         actions: [teamLogic, ['addProductIntent']],
     })),
 
     actions({
         setDates: (dateFrom: string | null, dateTo: string | null) => ({ dateFrom, dateTo }),
-        setDashboardDateFilter: (dateFrom: string | null, dateTo: string | null) => ({ dateFrom, dateTo }),
         setShouldFilterTestAccounts: (shouldFilterTestAccounts: boolean) => ({ shouldFilterTestAccounts }),
         setPropertyFilters: (propertyFilters: AnyPropertyFilter[]) => ({ propertyFilters }),
         setGenerationsQuery: (query: DataTableNode) => ({ query }),
@@ -124,6 +123,7 @@ export const llmAnalyticsLogic = kea<llmAnalyticsLogicType>([
         loadFullTrace: (traceId: string) => ({ traceId }),
         loadFullTraceSuccess: (traceId: string, trace: LLMTrace) => ({ traceId, trace }),
         loadFullTraceFailure: (traceId: string, error: Error) => ({ traceId, error }),
+        loadLLMDashboards: true,
     }),
 
     reducers({
@@ -350,9 +350,30 @@ export const llmAnalyticsLogic = kea<llmAnalyticsLogicType>([
                 },
             },
         ],
+
+        selectedDashboardId: [
+            null as number | null,
+            { persist: true, prefix: 'llma_' },
+            {
+                loadLLMDashboardsSuccess: (state, { availableDashboards }) => {
+                    // If no dashboards available, clear selection
+                    if (availableDashboards.length === 0) {
+                        return null
+                    }
+
+                    // If currently selected dashboard still exists in list, keep it
+                    if (state && availableDashboards.some((d) => d.id === state)) {
+                        return state
+                    }
+
+                    // Otherwise, select first available dashboard (new or after deletion)
+                    return availableDashboards[0].id
+                },
+            },
+        ],
     }),
 
-    loaders({
+    loaders(() => ({
         hasSentAiGenerationEvent: {
             __default: undefined as boolean | undefined,
             loadAIEventDefinition: async (): Promise<boolean> => {
@@ -370,7 +391,24 @@ export const llmAnalyticsLogic = kea<llmAnalyticsLogicType>([
                 return false
             },
         },
-    }),
+
+        availableDashboards: [
+            [] as Array<{ id: number; name: string; description: string }>,
+            {
+                loadLLMDashboards: async () => {
+                    const response = await api.dashboards.list({
+                        tags: 'llm-analytics',
+                    })
+                    const dashboards = response.results || []
+                    return dashboards.map((d) => ({
+                        id: d.id,
+                        name: d.name,
+                        description: d.description || '',
+                    }))
+                },
+            },
+        ],
+    })),
 
     listeners(({ actions, values }) => ({
         toggleGenerationExpanded: async ({ uuid, traceId }) => {
@@ -474,6 +512,28 @@ export const llmAnalyticsLogic = kea<llmAnalyticsLogicType>([
                 actions.loadFullTraceFailure(traceId, error as Error)
             }
         },
+
+        loadLLMDashboardsSuccess: async ({ availableDashboards }, breakpoint) => {
+            // If no dashboards exist, create default from template
+            if (availableDashboards.length === 0) {
+                try {
+                    // Attempt to create default dashboard
+                    await api.dashboards.createLLMAnalyticsDefault()
+                    // Retry loading to pick up the newly created dashboard
+                    await breakpoint(100)
+                    actions.loadLLMDashboards()
+                } catch (error: any) {
+                    if (error.status === 409) {
+                        // Lost race condition, another tab created it
+                        // Retry loading dashboards to pick it up
+                        await breakpoint(100)
+                        actions.loadLLMDashboards()
+                    } else {
+                        console.error('Failed to create default LLM Analytics dashboard:', error)
+                    }
+                }
+            }
+        },
     })),
 
     selectors({
@@ -499,6 +559,9 @@ export const llmAnalyticsLogic = kea<llmAnalyticsLogicType>([
             },
         ],
 
+        // Hardcoded tiles for gradual rollout.
+        // Used when LLM_ANALYTICS_CUSTOMIZABLE_DASHBOARD feature flag is OFF.
+        // When feature flag is ON, dashboard is loaded from backend template instead.
         tiles: [
             (s) => [s.dashboardDateFilter, s.shouldFilterTestAccounts, s.propertyFilters],
             (dashboardDateFilter, shouldFilterTestAccounts, propertyFilters): QueryTile[] => [
@@ -1236,8 +1299,20 @@ export const llmAnalyticsLogic = kea<llmAnalyticsLogicType>([
         ],
     })),
 
-    afterMount(({ actions }) => {
+    afterMount(({ actions, values }) => {
         actions.loadAIEventDefinition()
+
+        // FIXME: Remove before shipping, this is for dev testing
+        const urlParams = new URLSearchParams(window.location.search)
+        const urlOverride = urlParams.get('customizable_dashboard')
+        const useCustomizableDashboard =
+            urlOverride !== null
+                ? urlOverride === 'true' || urlOverride === '1'
+                : values.featureFlags[FEATURE_FLAGS.LLM_ANALYTICS_CUSTOMIZABLE_DASHBOARD]
+
+        if (useCustomizableDashboard) {
+            actions.loadLLMDashboards()
+        }
     }),
 
     listeners(({ actions, values }) => ({
