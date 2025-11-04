@@ -1,4 +1,5 @@
 import asyncio
+from typing import Any
 
 from posthog.test.base import BaseTest
 
@@ -12,19 +13,19 @@ from ee.hogai.utils.types import AssistantState
 
 class TestSetBillable(BaseTest):
     def test_set_billable_sets_metadata(self):
-        config = {}
+        config: dict[str, Any] = {}
         set_billable(config, is_billable=True)
 
         self.assertEqual(config["metadata"]["$ai_billable"], True)
 
     def test_set_billable_updates_existing_flag(self):
-        config = {"metadata": {"$ai_billable": True}}
+        config: dict[str, Any] = {"metadata": {"$ai_billable": True}}
         set_billable(config, is_billable=False)
 
         self.assertEqual(config["metadata"]["$ai_billable"], False)
 
     def test_set_billable_creates_metadata_if_missing(self):
-        config = {}
+        config: dict[str, Any] = {}
         set_billable(config, is_billable=True)
 
         self.assertIn("metadata", config)
@@ -56,7 +57,7 @@ class TestBillableDecorator(BaseTest):
                 return "result"
 
         node = Node()
-        result = asyncio.run(node.arun({}, config))
+        result: str = asyncio.run(node.arun({}, config))
 
         self.assertEqual(result, "result")
         self.assertEqual(config["metadata"]["$ai_billable"], True)
@@ -70,7 +71,7 @@ class TestBillableDecorator(BaseTest):
                 return "result"
 
         node = Node()
-        result = asyncio.run(node.arun({}, config))
+        result: str = asyncio.run(node.arun({}, config))
 
         self.assertEqual(result, "result")
         self.assertEqual(config["metadata"]["$ai_billable"], False)

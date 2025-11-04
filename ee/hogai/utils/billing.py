@@ -1,12 +1,12 @@
 import asyncio
 from collections.abc import Callable
 from functools import wraps
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 T = TypeVar("T")
 
 
-def set_billable(config: dict, is_billable: bool) -> None:
+def set_billable(config: dict[str, Any], is_billable: bool) -> None:
     """
     Set the $ai_billable flag for this specific invocation.
     """
@@ -45,28 +45,30 @@ def billable(func: Callable[..., T] | None = None, *, is_billable: bool = True) 
 
     def decorator(f: Callable[..., T]) -> Callable[..., T]:
         @wraps(f)
-        async def async_wrapper(self, *args: Any, **kwargs: Any) -> T:
+        async def async_wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
             config = kwargs.get("config")
             if config is None and args:
                 config = args[-1]
 
-            set_billable(config, is_billable=is_billable)
+            if config is not None:
+                set_billable(cast(dict[str, Any], config), is_billable=is_billable)
             return await f(self, *args, **kwargs)
 
         @wraps(f)
-        def sync_wrapper(self, *args: Any, **kwargs: Any) -> T:
+        def sync_wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
             config = kwargs.get("config")
             if config is None and args:
                 config = args[-1]
 
-            set_billable(config, is_billable=is_billable)
+            if config is not None:
+                set_billable(cast(dict[str, Any], config), is_billable=is_billable)
             return f(self, *args, **kwargs)
 
         # Return appropriate wrapper based on whether function is async
         if asyncio.iscoroutinefunction(f):
-            return async_wrapper  # type: ignore
+            return cast(Callable[..., T], async_wrapper)
         else:
-            return sync_wrapper  # type: ignore
+            return cast(Callable[..., T], sync_wrapper)
 
     # Handle both @billable and @billable(...) syntax
     if func is None:

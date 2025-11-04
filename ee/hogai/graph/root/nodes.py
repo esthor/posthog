@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Mapping, Sequence
-from typing import TYPE_CHECKING, Literal, TypeVar, Union
+from typing import TYPE_CHECKING, Literal, TypeVar, Union, cast
 from uuid import uuid4
 
 import posthoganalytics
@@ -438,7 +438,7 @@ class RootNodeTools(AssistantNode):
             context_manager=self.context_manager,
         )
         try:
-            set_billable(config, is_billable=is_billable(tool_call.name))
+            set_billable(cast(dict, config), is_billable=is_billable(tool_call.name))
             result = await tool_class.ainvoke(tool_call.model_dump(), config)
             if not isinstance(result, LangchainToolMessage):
                 raise ValueError(
