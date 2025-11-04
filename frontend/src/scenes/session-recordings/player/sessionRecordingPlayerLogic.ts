@@ -45,7 +45,6 @@ import { AvailableFeature, ExporterFormat, RecordingSegment, SessionPlayerData, 
 import { ExportedSessionRecordingFileV2 } from '../file-playback/types'
 import type { sessionRecordingsPlaylistLogicType } from '../playlist/sessionRecordingsPlaylistLogicType'
 import { sessionRecordingEventUsageLogic } from '../sessionRecordingEventUsageLogic'
-import { getTestWorkerManager, terminateTestWorker } from './TestWorkerManager'
 import { playerCommentOverlayLogic } from './commenting/playerFrameCommentOverlayLogic'
 import { playerCommentOverlayLogicType } from './commenting/playerFrameCommentOverlayLogicType'
 import { playerSettingsLogic } from './playerSettingsLogic'
@@ -1941,13 +1940,6 @@ export const sessionRecordingPlayerLogic = kea<sessionRecordingPlayerLogicType>(
             document.addEventListener('fullscreenchange', fullScreenListener)
             return () => document.removeEventListener('fullscreenchange', fullScreenListener)
         }, 'fullscreenListener')
-
-        try {
-            const testWorker = getTestWorkerManager()
-            void testWorker.initialize()
-        } catch (error) {
-            console.warn('[SessionRecordingPlayerLogic] Failed to initialize test worker:', error)
-        }
 
         if (props.sessionRecordingId) {
             actions.loadRecordingData()
