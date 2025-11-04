@@ -73,15 +73,19 @@ enum TraceViewMode {
 const AI_COST_MARKUP_PERCENT = 0.2
 
 // Banker's rounding (same used in usage_report.py in the BE)
+// Rounds to nearest even for ALL .5 cases, matching Python's ROUND_HALF_EVEN
 function roundBankers(value: number): number {
-    const lower = Math.floor(value)
-    const upper = Math.ceil(value)
+    const rounded = Math.round(value)
+    const diff = Math.abs(value - rounded + 0.5)
 
-    if (value - lower !== 0.5) {
+    // If not exactly X.5 (accounting for floating-point precision), use standard rounding
+    if (diff > Number.EPSILON) {
         return Math.round(value)
     }
 
-    return lower % 2 === 0 ? lower : upper
+    // For X.5, round to nearest even
+    const lower = Math.floor(value)
+    return lower % 2 === 0 ? lower : lower + 1
 }
 
 export const scene: SceneExport = {
