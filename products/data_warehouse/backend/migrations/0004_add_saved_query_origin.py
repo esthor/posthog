@@ -15,7 +15,7 @@ class Migration(migrations.Migration):
                 choices=[
                     ("data_warehouse", "Data Warehouse"),
                     ("endpoint", "Endpoint"),
-                    ("revenue_analytics", "Revenue Analytics"),
+                    ("managed_viewset", "Managed Viewset"),
                 ],
                 default=None,
                 help_text="Where this SavedQuery is created.",
