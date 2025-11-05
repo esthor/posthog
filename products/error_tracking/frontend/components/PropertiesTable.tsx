@@ -21,7 +21,7 @@ export function PropertiesTable({ entries, alternatingColors = true }: Propertie
                     key: 'key',
                     dataIndex: 'key',
                     width: 0,
-                    className: 'font-medium bg-inherit font-mono',
+                    className: 'font-medium bg-inherit',
                     render: (dataValue, record) => (
                         <div className="flex gap-x-2 justify-between items-center">
                             <div>{dataValue}</div>
@@ -44,7 +44,7 @@ export function PropertiesTable({ entries, alternatingColors = true }: Propertie
                     title: 'Value',
                     key: 'value',
                     dataIndex: 'value',
-                    className: 'whitespace-nowrap font-mono',
+                    className: 'whitespace-nowrap',
                     render: (value) => {
                         return <div className="whitespace-nowrap">{renderValue(value)}</div>
                     },
