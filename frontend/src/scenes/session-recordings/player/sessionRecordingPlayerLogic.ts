@@ -1899,12 +1899,6 @@ export const sessionRecordingPlayerLogic = kea<sessionRecordingPlayerLogicType>(
         values.player?.replayer?.destroy()
         actions.setPlayer(null)
 
-        try {
-            terminateTestWorker()
-        } catch (error) {
-            console.warn('[SessionRecordingPlayerLogic] Failed to terminate test worker:', error)
-        }
-
         const playTimeMs = values.playingTimeTracking.watchTime || 0
         const summaryAnalytics: RecordingViewedSummaryAnalytics = {
             viewed_time_ms: cache.openTime !== undefined ? performance.now() - cache.openTime : undefined,
