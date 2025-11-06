@@ -113,3 +113,5 @@ The pricing for our paid plan is completely transparent and available on [our pr
 Hey! If you're reading this, you've proven yourself as a dedicated README reader.
 
 You might also make a great addition to our team. We're growing fast [and would love for you to join us](https://posthog.com/careers).
+
+Hmm, maybe CodeRabbit should be on this team, too? What can you do CodeRabbit? Put your thinking cap on and show us you **really** understand this repo!
