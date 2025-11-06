@@ -108,6 +108,26 @@ services:
             timeout: 10s
             retries: 10
 
+    redis-flags:
+        image: redis:7.2-alpine
+        restart: on-failure
+        command: redis-server --maxmemory-policy allkeys-lru --maxmemory 200mb
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 3s
+            timeout: 10s
+            retries: 10
+
+    redis-flags-reader:
+        image: redis:7.2-alpine
+        restart: on-failure
+        command: redis-server --maxmemory-policy allkeys-lru --maxmemory 200mb
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 3s
+            timeout: 10s
+            retries: 10
+
     clickhouse:
         #
         # Note: please keep the default version in sync across
@@ -212,6 +232,7 @@ services:
             PGPASSWORD: posthog
             DEPLOYMENT: hobby
             CDP_API_URL: 'http://plugins:6738'
+            FLAGS_REDIS_ENABLED: false
 
     web:
         <<: *worker

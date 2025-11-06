@@ -98,6 +98,13 @@ services:
         ports:
             - '6479:6379'
 
+    redis-flags:
+        extends:
+            file: docker-compose.base.yml
+            service: redis-flags
+        ports:
+            - '6579:6379'
+
     flower:
         extends:
             file: docker-compose.base.yml
@@ -200,7 +207,13 @@ services:
             service: feature-flags
         depends_on:
             - redis
+            - redis-flags
             - db
+        environment:
+            - FLAGS_REDIS_ENABLED=true
+            # For local dev, point both reader and writer to the same instance
+            - FLAGS_REDIS_READER_URL=redis://redis-flags:6379/
+            - FLAGS_REDIS_WRITER_URL=redis://redis-flags:6379/
 
     livestream:
         extends:
